@@ -1,7 +1,7 @@
 # F1 Strategy & Telemetry Engine
 
 [![Python Version](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/)
-[![Database](https://img.shields.io/badge/database-SQLite%20%7C%20PostgreSQL-green.svg)](https://www.sqlite.org/)
+[![Database](https://img.shields.io/badge/database-SQLite-green.svg)](https://www.sqlite.org/)
 [![Status](https://img.shields.io/badge/status-M0--M8%20Complete-brightgreen.svg)]()
 
 > **Notice:** This is an independent educational motorsport analytics and strategy simulation platform. It is not affiliated with, endorsed by, or sponsored by Formula 1, the FIA, or Formula 1 teams.
@@ -14,7 +14,7 @@ The **F1 Strategy & Telemetry Engine** is an end-to-end race-engineering decisio
 
 ### Key Differentiators
 1. **Race-Based Model Validation**: Respects temporal and event boundaries; prevents data leakage by holding out entire sessions/races rather than randomly sampling neighbouring laps.
-2. **Contextual Tyre-Age Analytics**: Models pace degradation while accounting for stint duration, fuel load progression, and track context.
+2. **Contextual Tyre-Age Analytics**: Models pace degradation while accounting for stint duration, an **estimated fuel-load proxy** (`lap_number` progression in ML features and an assumed `-0.035 s/lap` linear fuel-burn pace effect in strategy simulation, since public OpenF1 feeds do not expose true fuel mass), and track context.
 3. **Prescriptive Strategy Simulator**: Evaluates multi-scenario candidate pit strategies (one-stop, two-stop) with explicit incremental pit loss accounting to avoid double-counting.
 4. **Conditional Safety-Car Dynamics**: Recalculates candidate costs during safety-car windows dynamically rather than relying on naive heuristic rules.
 5. **Auditable & Explainable Decision Support**: Discloses empirical uncertainty intervals, sensitivity indicators, and clear plain-language rationales for strategy rankings.
@@ -37,8 +37,8 @@ The **F1 Strategy & Telemetry Engine** is an end-to-end race-engineering decisio
  TRANSFORM / FEATURE LAYER (lap-to-stint mapping, tyre-age logic)
          |
          v
- RELATIONAL DATABASE (SQLite / PostgreSQL)
- meetings | sessions | drivers | laps | telemetry | stints | pit_stops | weather | race_events
+ RELATIONAL DATABASE (SQLite)
+ meetings | sessions | drivers | laps | telemetry | tyre_stints | pit_stops | weather | race_events
          |
   +------+------+
   |             |
@@ -60,8 +60,18 @@ SQL ANALYTICS  MODEL PIPELINE (scikit-learn Pipelines, race-aware split)
 
 ```text
 f1-strategy-telemetry-engine/
+├── .devcontainer/
+│   └── devcontainer.json
 ├── .env.example
+├── .gitattributes
 ├── .gitignore
+├── .streamlit/
+│   ├── config.toml
+│   └── secrets.toml.example
+├── app.py                      # Streamlit entry point (Race Overview)
+├── conftest.py
+├── f1_engine.db                # SQLite database (tracked via Git LFS)
+├── pytest.ini
 ├── README.md
 ├── requirements.txt
 ├── config/
@@ -86,11 +96,14 @@ f1-strategy-telemetry-engine/
 │   └── load_data.py
 ├── sql_queries/
 │   ├── driver_pace.sql
+│   ├── driver_pace_rank.sql
 │   ├── lap_delta.sql
-│   ├── tyre_compound.sql
-│   ├── stint_summary.sql
+│   ├── outlier_laps.sql
 │   ├── pit_stops.sql
-│   └── outlier_laps.sql
+│   ├── pre_post_pit.sql
+│   ├── sector_bests.sql
+│   ├── stint_length.sql
+│   └── tyre_compound.sql
 ├── analysis/
 │   ├── __init__.py
 │   ├── lap_analysis.py
@@ -125,12 +138,18 @@ f1-strategy-telemetry-engine/
 ├── tests/
 │   ├── __init__.py
 │   ├── test_api_client.py
+│   ├── test_dashboard.py
 │   ├── test_data_validation.py
 │   ├── test_database.py
 │   ├── test_features.py
 │   ├── test_models.py
 │   └── test_strategy.py
 └── artifacts/
+    ├── heldout_evaluation_detailed.json
+    ├── lap_time_metrics.json
+    ├── lap_time_model.joblib
+    ├── tyre_degradation_model.joblib
+    └── tyre_metrics.json
 ```
 
 ---
@@ -187,21 +206,40 @@ $env:PYTHONPATH = "."
 
 ## 6. Live Data & Model Results
 
-### Ingested Sessions
-| session_key | Circuit | Type | Laps | Stints | Pit Stops | Telemetry rows |
-|-------------|---------|------|------|--------|-----------|----------------|
-| 9126 | Silverstone | Race | 974 | 44 | 24 | 67,142 |
-| 9157 | Monza | Race | 968 | 45 | 25 | 71,962 |
+### Ingested Sessions (`f1_engine.db` — SQLite)
+| session_key | Circuit | Type | Laps | Stints | Pit Stops | Selected-Driver Telemetry rows (`--telemetry_drivers 2`) |
+|-------------|---------|------|------|--------|-----------|-------------------------------------------------------------|
+| 9126 | Silverstone | Race | 974 | 44 | 24 | 67,142 *(2 selected drivers)* |
+| 9157 | Monza | Race | 968 | 45 | 25 | 71,962 *(2 selected drivers)* |
 
-### Lap-Time Model Holdout (Monza – 902 test laps)
-| Model | MAE (s) | RMSE (s) |
-|-------|---------|----------|
-| Dummy baseline | 6.012 | — |
-| Ridge linear | 5.932 | — |
-| **HistGBM (selected)** | **0.296** | **0.516** |
-| Random Forest | 5.586 | — |
+> **Telemetry Coverage Scope:** The `139,104` total telemetry rows represent high-frequency sensor logs collected for **2 selected drivers per session** (`TELEMETRY_DRIVER_LIMIT=2`), not full 20-driver grid telemetry coverage, to respect OpenF1 API limits and repository storage size.
 
-> *Train on Silverstone, test on Monza. Per-driver MAE range: 0.20s (ALO) – 0.39s (PIA).*
+### Lap-Time Model Evaluation
+
+#### A. Strict Cross-Session Holdout (`Train: 9126 Silverstone [823 laps] → Test: 9157 Monza [902 laps]`)
+All four models are fitted strictly on `X_train`, evaluated on the exact same `902` clean Monza holdout rows predicting `lap_duration`, with zero session overlap and strictly lag-1 features (`previous_lap_time` shifted by 1 within driver):
+
+| Model | MAE (s) | RMSE (s) | vs. Dummy Baseline |
+|-------|---------|----------|--------------------|
+| Dummy (Median) baseline | 6.012 | 6.120 | — |
+| Ridge linear | 5.932 | 6.039 | -0.080s (+1.33%) |
+| Random Forest | 5.586 | 5.913 | -0.426s (+7.09%) |
+| **HistGBM (selected)** | **5.439** | **5.709** | **-0.574s (+9.55%)** |
+
+> *Why cross-circuit MAE is ~5.4–6.0s:* Training on only 1 circuit (`Silverstone`, clean median `93.112s`) and testing on a structurally faster unseen circuit (`Monza`, clean median `86.989s`) introduces a `6.123s` baseline pace offset. Strict holdout per-driver MAE ranges from `4.825s` (STR) to `6.031s` (VER).
+>
+> *Within-race generalization check:* On a driver-grouped 2-fold split within Monza (`433` train laps, `469` unseen-driver test laps, zero driver overlap), holdout error drops to `0.768s` (Dummy) → `0.598s` (Ridge) → `0.567s` (HistGBM) → `0.522s` (Random Forest).
+
+#### B. Production Artifact Evaluation (`lap_time_model.joblib` refitted on all `1,725` clean laps)
+For live dashboard inference, `models/train_lap_time.py` refits `HistGradientBoostingRegressor` across all clean laps from both ingested sessions (`Silverstone + Monza = 1,725 laps`). Evaluated on the `902` Monza laps (`artifacts/heldout_evaluation_detailed.json`, in-sample fit rather than cross-circuit holdout):
+- **Overall MAE:** **0.296s** | **Overall RMSE:** **0.516s**
+- **By Compound:** HARD = `0.274s` (`482` laps), MEDIUM = `0.322s` (`420` laps)
+- **Per-Driver MAE Range:** `0.199s` (ALO) – `0.385s` (PIA) (`RUS: 0.204s`, `LEC: 0.234s`, `SAI: 0.239s`, `VER: 0.254s`, `HAM: 0.290s`)
+
+### Fuel-Load Modelling Assumption
+OpenF1 public historical feeds do not report actual car fuel mass (`kg`). Accordingly, fuel progression is represented using an **estimated fuel-load proxy**:
+- In ML feature engineering (`features/build_features.py`), `lap_number` acts as a proxy for fuel burn progression over the race distance.
+- In strategy simulation (`strategy/cost_model.py`), pace estimation applies an explicit linear fuel-burn assumption of `-0.035 s/lap` (`fuel_correction_per_lap`).
 
 ---
 
@@ -210,7 +248,7 @@ $env:PYTHONPATH = "."
 - [x] **M0: Foundation & Setup**: Repository structure, configuration module, virtualenv setup, and dependencies.
 - [x] **M1: API Discovery & Session Selection**: Dynamic discovery of 2023+ OpenF1 sessions and schema contracts.
 - [x] **M2: Data Ingestion & Validation**: Robust data fetcher with retries, exponential backoff, raw storage, and validation.
-- [x] **M3: Relational Database & Idempotent Loader**: Normalized SQLite/PostgreSQL schema, upsert logic, and integrity tests.
+- [x] **M3: Relational Database & Idempotent Loader**: Normalized SQLite schema, `INSERT OR REPLACE` upsert logic, and integrity tests.
 - [x] **M4: SQL Analytics & Python EDA**: 9 portfolio analytical SQL queries with CTEs, window functions, and timing statistics.
 - [x] **M5: Feature Engineering & Machine Learning**: Lap-to-stint mapping, tyre degradation baseline vs regressor with race-grouped CV.
 - [x] **M6: Pit-Stop Strategy Simulator**: Multi-stop candidate generation, incremental pit loss, and safety-car scenario engine.

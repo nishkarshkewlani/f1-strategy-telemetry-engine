@@ -68,7 +68,7 @@ class StrategyCostModel:
         tyre_age: int,
         lap_number: int,
         is_sc: bool = False,
-        fuel_correction_per_lap: float = -0.035,  # Car gets lighter (~0.035s per lap)
+        fuel_correction_per_lap: float = -0.035,  # Estimated fuel-load proxy (~0.035s/lap fuel-burn lightness gain)
     ) -> float:
         """Estimate single lap duration."""
         if is_sc:

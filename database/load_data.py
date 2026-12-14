@@ -33,7 +33,7 @@ class DatabaseLoader:
         self.engine = engine or get_engine()
 
     def upsert_dataframe(self, df: pd.DataFrame, table_name: str, primary_keys: List[str]) -> int:
-        """Upsert a DataFrame into SQLite/PostgreSQL table idempotently."""
+        """Upsert a DataFrame into SQLite table idempotently."""
         if df.empty:
             return 0
 

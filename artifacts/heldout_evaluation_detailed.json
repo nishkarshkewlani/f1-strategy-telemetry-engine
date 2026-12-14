@@ -2,6 +2,7 @@
   "holdout_session_key": 9157,
   "circuit": "Monza",
   "total_test_laps": 902,
+  "production_artifact_scope": "in_sample_monza_slice_of_full_dataset_refit",
   "overall_mae": 0.296,
   "overall_rmse": 0.516,
   "by_compound": {
@@ -92,6 +93,106 @@
     "ZHO": {
       "laps": 47,
       "mae": 0.36
+    }
+  },
+  "strict_cross_session_holdout": {
+    "evaluation_scope": "strict_cross_session_holdout (train=9126 Silverstone, test=9157 Monza)",
+    "train_laps": 823,
+    "test_laps": 902,
+    "dummy_baseline_mae": 6.012,
+    "baseline_mae_improvement_sec": 0.574,
+    "baseline_mae_improvement_pct": 9.55,
+    "overall_mae": 5.438,
+    "overall_rmse": 5.709,
+    "by_compound": {
+      "HARD": {
+        "laps": 482,
+        "mae": 5.612,
+        "mean_error": 5.587
+      },
+      "MEDIUM": {
+        "laps": 420,
+        "mae": 5.239,
+        "mean_error": 5.227
+      }
+    },
+    "by_driver": {
+      "ALB": {
+        "laps": 49,
+        "mae": 5.387
+      },
+      "ALO": {
+        "laps": 49,
+        "mae": 5.437
+      },
+      "BOT": {
+        "laps": 48,
+        "mae": 5.185
+      },
+      "GAS": {
+        "laps": 47,
+        "mae": 5.421
+      },
+      "HAM": {
+        "laps": 49,
+        "mae": 5.729
+      },
+      "HUL": {
+        "laps": 47,
+        "mae": 5.035
+      },
+      "LAW": {
+        "laps": 47,
+        "mae": 5.395
+      },
+      "LEC": {
+        "laps": 49,
+        "mae": 5.995
+      },
+      "MAG": {
+        "laps": 47,
+        "mae": 4.979
+      },
+      "NOR": {
+        "laps": 49,
+        "mae": 5.229
+      },
+      "OCO": {
+        "laps": 36,
+        "mae": 5.076
+      },
+      "PER": {
+        "laps": 49,
+        "mae": 5.939
+      },
+      "PIA": {
+        "laps": 47,
+        "mae": 5.488
+      },
+      "RUS": {
+        "laps": 49,
+        "mae": 5.809
+      },
+      "SAI": {
+        "laps": 49,
+        "mae": 5.956
+      },
+      "SAR": {
+        "laps": 48,
+        "mae": 4.964
+      },
+      "STR": {
+        "laps": 48,
+        "mae": 4.825
+      },
+      "VER": {
+        "laps": 48,
+        "mae": 6.031
+      },
+      "ZHO": {
+        "laps": 47,
+        "mae": 5.299
+      }
     }
   }
 }

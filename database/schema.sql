@@ -1,5 +1,5 @@
 -- Relational Database Schema for F1 Strategy & Telemetry Engine
--- Compatible with SQLite (default) and PostgreSQL
+-- SQLite Relational Database Schema for F1 Strategy & Telemetry Engine
 
 CREATE TABLE IF NOT EXISTS meetings (
     meeting_key INTEGER PRIMARY KEY,

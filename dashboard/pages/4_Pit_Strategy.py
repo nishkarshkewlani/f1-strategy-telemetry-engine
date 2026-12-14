@@ -103,5 +103,6 @@ st.markdown(f"""
 - **Base Lap Time:** `{best_strategy.assumptions['base_lap_time']:.1f}s`
 - **Incremental Pit Loss:** `{best_strategy.assumptions['incremental_pit_loss']:.1f}s` (defined strictly as time lost relative to staying on track).
 - **Pit Loss Double-Counting Prevention:** Total pit loss added across remaining race: `{best_strategy.assumptions['pit_loss_total']:.1f}s`.
+- **Estimated Fuel-Load Proxy:** Public telemetry omits actual fuel mass; pace simulation applies a linear fuel-burn proxy (`-0.035s/lap` lightness gain over race distance).
 - **Compound Rules:** Minimum stint life and distinct compound requirements applied.
 """)
